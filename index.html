@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Service Health Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --panel: #111a2e;
+      --panel-2: #0f172a;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --border: #1f2a44;
+      --ok: #10b981;      /* green */
+      --warn: #f59e0b;    /* amber */
+      --err: #ef4444;     /* red */
+      --info: #3b82f6;    /* blue */
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Noto Sans", "Apple Color Emoji", "Segoe UI Emoji";
+      background: linear-gradient(180deg, #0a0f1c 0%, #0b1220 100%);
+      color: var(--text);
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 24px 16px 48px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    h1 {
+      font-size: 20px;
+      margin: 0;
+      letter-spacing: 0.2px;
+    }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--muted);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: transform 120ms ease, background 120ms ease, border-color 120ms ease;
+      line-height: 1;
+    }
+    .btn:hover { transform: translateY(-1px); border-color: #2b3a60; }
+
+    .btn--primary { background: #132040; border-color: #243b75; }
+    .btn--primary:hover { background: #172a58; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap: 16px;
+    }
+    @media (max-width: 980px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: radial-gradient(1200px 400px at -10% -10%, #0d162b 0%, #0b1220 40%), var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      overflow: hidden;
+    }
+
+    .card h2 {
+      margin: 0 0 10px 0;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--muted);
+      letter-spacing: 0.2px;
+    }
+
+    .table-wrap { overflow: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 640px;
+    }
+
+    thead th {
+      text-align: left;
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 600;
+      letter-spacing: 0.4px;
+      border-bottom: 1px solid var(--border);
+      padding: 10px 8px;
+      white-space: nowrap;
+    }
+
+    tbody td {
+      border-bottom: 1px solid var(--border);
+      padding: 12px 8px;
+      font-size: 14px;
+      vertical-align: middle;
+    }
+
+    tbody tr:hover { background: #0f1930; }
+
+    .svc-name {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      border-radius: 999px;
+      padding: 6px 10px;
+      font-size: 12px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .chip--ok    { color: #22c55e; }
+    .chip--warn  { color: #f59e0b; }
+    .chip--err   { color: #ef4444; }
+
+    .actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .btn--ok    { background: rgba(16,185,129,0.1); border-color: rgba(16,185,129,0.35); color: #34d399; }
+    .btn--warn  { background: rgba(245,158,11,0.1); border-color: rgba(245,158,11,0.35); color: #fbbf24; }
+    .btn--err   { background: rgba(239,68,68,0.1); border-color: rgba(239,68,68,0.35); color: #f87171; }
+
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .kpi {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+    }
+    .kpi .label { font-size: 12px; color: var(--muted); }
+    .kpi .value { font-size: 18px; font-weight: 700; margin-top: 6px; }
+
+    .legend {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    canvas { max-height: 320px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Service Health Dashboard</h1>
+      <div class="toolbar">
+        <span class="badge" id="lastRefresh">Last refresh: --</span>
+        <button class="btn btn--primary" id="randomizeBtn" title="Simulate random status changes">Simulate Update</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <section class="card">
+        <h2>Services</h2>
+        <div class="table-wrap">
+          <table id="servicesTable">
+            <thead>
+              <tr>
+                <th style="width: 36%">Service</th>
+                <th style="width: 18%">Status</th>
+                <th style="width: 26%">Last Updated</th>
+                <th style="width: 20%">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="servicesTbody">
+              <!-- rows injected by JS -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <aside class="card">
+        <h2>Overall Health</h2>
+        <div class="kpis">
+          <div class="kpi"><div class="label">Healthy</div><div id="kpiHealthy" class="value">0</div></div>
+          <div class="kpi"><div class="label">Degraded</div><div id="kpiDegraded" class="value">0</div></div>
+          <div class="kpi"><div class="label">Down</div><div id="kpiDown" class="value">0</div></div>
+        </div>
+        <canvas id="healthChart" aria-label="Pie chart of service health" role="img"></canvas>
+        <div class="legend">
+          <span><span class="dot" style="background: var(--ok);"></span> Healthy</span>
+          <span><span class="dot" style="background: var(--warn);"></span> Degraded</span>
+          <span><span class="dot" style="background: var(--err);"></span> Down</span>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    const STATUS = {
+      Healthy: 'Healthy',
+      Degraded: 'Degraded',
+      Down: 'Down',
+    };
+
+    const COLOR = {
+      [STATUS.Healthy]: getComputedStyle(document.documentElement).getPropertyValue('--ok')?.trim() || '#10b981',
+      [STATUS.Degraded]: getComputedStyle(document.documentElement).getPropertyValue('--warn')?.trim() || '#f59e0b',
+      [STATUS.Down]: getComputedStyle(document.documentElement).getPropertyValue('--err')?.trim() || '#ef4444',
+    };
+
+    const services = createMockServices();
+
+    function createMockServices() {
+      const base = Date.now();
+      const ago = (min) => new Date(base - Math.floor(Math.random()*min+1)*60*1000);
+      return [
+        { id: 1, service_name: 'Auth Service',     status: STATUS.Healthy,  last_updated: ago(15) },
+        { id: 2, service_name: 'Billing API',      status: STATUS.Degraded, last_updated: ago(45) },
+        { id: 3, service_name: 'Notifications',    status: STATUS.Healthy,  last_updated: ago(30) },
+        { id: 4, service_name: 'Search Engine',    status: STATUS.Down,     last_updated: ago(5)  },
+        { id: 5, service_name: 'Reporting Worker', status: STATUS.Healthy,  last_updated: ago(120) },
+      ];
+    }
+
+    function formatDate(d) {
+      try {
+        return new Intl.DateTimeFormat(undefined, {
+          year: 'numeric', month: '2-digit', day: '2-digit',
+          hour: '2-digit', minute: '2-digit', second: '2-digit'
+        }).format(d);
+      } catch { return d.toLocaleString(); }
+    }
+
+    function relativeTime(d) {
+      const diff = Date.now() - d.getTime();
+      const sec = Math.round(diff / 1000);
+      if (sec < 60) return `${sec}s ago`;
+      const min = Math.round(sec / 60);
+      if (min < 60) return `${min}m ago`;
+      const hr = Math.round(min / 60);
+      if (hr < 24) return `${hr}h ago`;
+      const day = Math.round(hr / 24);
+      return `${day}d ago`;
+    }
+
+    function statusChip(status) {
+      const cls = status === STATUS.Healthy ? 'chip--ok' : status === STATUS.Degraded ? 'chip--warn' : 'chip--err';
+      const dotColor = status === STATUS.Healthy ? COLOR[STATUS.Healthy] : status === STATUS.Degraded ? COLOR[STATUS.Degraded] : COLOR[STATUS.Down];
+      return `<span class="status-chip ${cls}"><span class="dot" style="background:${dotColor}"></span>${status}</span>`;
+    }
+
+    function renderTable() {
+      const tbody = document.getElementById('servicesTbody');
+      tbody.innerHTML = services.map(s => {
+        return `<tr data-id="${s.id}">\
+          <td><div class="svc-name"><span class="dot" style="background:${COLOR[s.status]}"></span>${s.service_name}</div></td>\
+          <td>${statusChip(s.status)}</td>\
+          <td title="${formatDate(s.last_updated)}">${relativeTime(s.last_updated)}</td>\
+          <td>\
+            <div class="actions">\
+              <button class="btn btn--ok"   data-action="set" data-status="${STATUS.Healthy}">Healthy</button>\
+              <button class="btn btn--warn" data-action="set" data-status="${STATUS.Degraded}">Degraded</button>\
+              <button class="btn btn--err"  data-action="set" data-status="${STATUS.Down}">Down</button>\
+            </div>\
+          </td>\
+        </tr>`;
+      }).join('');
+    }
+
+    function computeCounts() {
+      return services.reduce((acc, s) => { acc[s.status] = (acc[s.status] || 0) + 1; return acc; }, { [STATUS.Healthy]: 0, [STATUS.Degraded]: 0, [STATUS.Down]: 0 });
+    }
+
+    function updateKpis() {
+      const c = computeCounts();
+      document.getElementById('kpiHealthy').textContent = c[STATUS.Healthy];
+      document.getElementById('kpiDegraded').textContent = c[STATUS.Degraded];
+      document.getElementById('kpiDown').textContent = c[STATUS.Down];
+    }
+
+    let healthChart = null;
+    function ensureChart() {
+      const ctx = document.getElementById('healthChart').getContext('2d');
+      const counts = computeCounts();
+      const data = [counts[STATUS.Healthy], counts[STATUS.Degraded], counts[STATUS.Down]];
+
+      if (healthChart) {
+        healthChart.data.datasets[0].data = data;
+        healthChart.update();
+        return;
+      }
+
+      healthChart = new Chart(ctx, {
+        type: 'pie',
+        data: {
+          labels: [STATUS.Healthy, STATUS.Degraded, STATUS.Down],
+          datasets: [{
+            data,
+            backgroundColor: [COLOR[STATUS.Healthy], COLOR[STATUS.Degraded], COLOR[STATUS.Down]],
+            borderColor: '#0b1220',
+            borderWidth: 1,
+          }]
+        },
+        options: {
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: ctx => `${ctx.label}: ${ctx.parsed}`
+              }
+            }
+          }
+        }
+      });
+    }
+
+    function setStatus(id, status) {
+      const svc = services.find(s => s.id === id);
+      if (!svc) return;
+      svc.status = status;
+      svc.last_updated = new Date();
+      renderTable();
+      updateKpis();
+      ensureChart();
+      setLastRefresh();
+    }
+
+    function randomizeOnce() {
+      const rnd = (arr) => arr[Math.floor(Math.random()*arr.length)];
+      services.forEach(s => {
+        // Small bias towards Healthy in a realistic production setup
+        const pool = [STATUS.Healthy, STATUS.Healthy, STATUS.Healthy, STATUS.Degraded, STATUS.Down];
+        s.status = rnd(pool);
+        s.last_updated = new Date(Date.now() - Math.floor(Math.random()*30)*60*1000);
+      });
+      renderTable();
+      updateKpis();
+      ensureChart();
+      setLastRefresh();
+    }
+
+    function setLastRefresh() {
+      const el = document.getElementById('lastRefresh');
+      el.textContent = `Last refresh: ${formatDate(new Date())}`;
+    }
+
+    function delegation() {
+      document.getElementById('servicesTbody').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action="set"]');
+        if (!btn) return;
+        const tr = e.target.closest('tr');
+        const id = Number(tr?.dataset?.id);
+        const status = btn.getAttribute('data-status');
+        setStatus(id, status);
+      });
+
+      document.getElementById('randomizeBtn').addEventListener('click', () => randomizeOnce());
+    }
+
+    function tickRelativeTimes() {
+      // Update relative time text every 30s without re-rendering entire table
+      const rows = document.querySelectorAll('#servicesTbody tr');
+      rows.forEach(r => {
+        const id = Number(r.getAttribute('data-id'));
+        const svc = services.find(s => s.id === id);
+        if (!svc) return;
+        const td = r.children[2];
+        if (td) td.textContent = relativeTime(svc.last_updated);
+      });
+    }
+
+    function init() {
+      renderTable();
+      updateKpis();
+      ensureChart();
+      setLastRefresh();
+      delegation();
+      setInterval(tickRelativeTimes, 30000);
+    }
+
+    document.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>

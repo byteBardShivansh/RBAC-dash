@@ -207,6 +207,18 @@
       font-size: 12px;
     }
 
+    .input, .select {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 12px;
+      outline: none;
+    }
+    .input--small { width: 64px; text-align: center; }
+    .switch-group { display: inline-flex; align-items: center; gap: 10px; }
+    .field { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
     canvas { max-height: 320px; }
   </style>
 </head>
@@ -215,7 +227,25 @@
     <header>
       <h1>Service Health Dashboard</h1>
       <div class="toolbar">
+        <input id="searchInput" class="input" type="search" placeholder="Search services" />
+        <select id="statusFilter" class="select" title="Filter by status">
+          <option value="All">All</option>
+          <option value="Healthy">Healthy</option>
+          <option value="Degraded">Degraded</option>
+          <option value="Down">Down</option>
+        </select>
         <span class="badge" id="lastRefresh">Last refresh: --</span>
+        <div class="switch-group">
+          <label class="field">
+            <input type="checkbox" id="autoSimulate" />
+            <span>Auto simulate</span>
+          </label>
+          <label class="field">
+            <span>every</span>
+            <input type="number" id="autoInterval" class="input input--small" value="30" min="5" step="5" />
+            <span>sec</span>
+          </label>
+        </div>
         <button class="btn btn--primary" id="randomizeBtn" title="Simulate random status changes">Simulate Update</button>
       </div>
     </header>
@@ -270,7 +300,21 @@
       [STATUS.Down]: getComputedStyle(document.documentElement).getPropertyValue('--err')?.trim() || '#ef4444',
     };
 
-    const services = createMockServices();
+    function saveState() {
+      try {
+        const data = services.map(s => ({ ...s, last_updated: s.last_updated.toISOString() }));
+        localStorage.setItem('svc-health-state-v1', JSON.stringify(data));
+      } catch {}
+    }
+    function loadState() {
+      try {
+        const raw = localStorage.getItem('svc-health-state-v1');
+        if (!raw) return null;
+        const arr = JSON.parse(raw);
+        return arr.map(s => ({ ...s, last_updated: new Date(s.last_updated) }));
+      } catch { return null; }
+    }
+    let services = loadState() || createMockServices();
 
     function createMockServices() {
       const base = Date.now();
@@ -311,9 +355,21 @@
       return `<span class="status-chip ${cls}"><span class="dot" style="background:${dotColor}"></span>${status}</span>`;
     }
 
+    let filterText = '';
+    let filterStatus = 'All';
+    function getFilteredServices() {
+      const text = filterText.trim().toLowerCase();
+      return services.filter(s => {
+        const matchesText = !text || s.service_name.toLowerCase().includes(text);
+        const matchesStatus = filterStatus === 'All' || s.status === filterStatus;
+        return matchesText && matchesStatus;
+      });
+    }
+
     function renderTable() {
       const tbody = document.getElementById('servicesTbody');
-      tbody.innerHTML = services.map(s => {
+      const list = getFilteredServices();
+      tbody.innerHTML = list.map(s => {
         return `<tr data-id="${s.id}">\
           <td><div class="svc-name"><span class="dot" style="background:${COLOR[s.status]}"></span>${s.service_name}</div></td>\
           <td>${statusChip(s.status)}</td>\
@@ -381,6 +437,7 @@
       if (!svc) return;
       svc.status = status;
       svc.last_updated = new Date();
+      saveState();
       renderTable();
       updateKpis();
       ensureChart();
@@ -395,10 +452,31 @@
         s.status = rnd(pool);
         s.last_updated = new Date(Date.now() - Math.floor(Math.random()*30)*60*1000);
       });
+      saveState();
       renderTable();
       updateKpis();
       ensureChart();
       setLastRefresh();
+    }
+
+    let autoTimer = null;
+    function startAutoSim() {
+      const chk = document.getElementById('autoSimulate');
+      const secInput = document.getElementById('autoInterval');
+      let secs = parseInt(secInput?.value, 10);
+      if (!Number.isFinite(secs) || secs < 5) secs = 30;
+      stopAutoSim();
+      if (chk && chk.checked) {
+        autoTimer = setInterval(() => randomizeOnce(), secs * 1000);
+      }
+    }
+    function stopAutoSim() {
+      if (autoTimer) clearInterval(autoTimer);
+      autoTimer = null;
+    }
+    function restartAutoSimIfEnabled() {
+      const chk = document.getElementById('autoSimulate');
+      if (chk && chk.checked) startAutoSim(); else stopAutoSim();
     }
 
     function setLastRefresh() {
@@ -415,6 +493,30 @@
         const status = btn.getAttribute('data-status');
         setStatus(id, status);
       });
+
+      const searchInput = document.getElementById('searchInput');
+      if (searchInput) {
+        searchInput.addEventListener('input', () => {
+          filterText = searchInput.value || '';
+          renderTable();
+        });
+      }
+      const statusFilter = document.getElementById('statusFilter');
+      if (statusFilter) {
+        statusFilter.addEventListener('change', () => {
+          filterStatus = statusFilter.value || 'All';
+          renderTable();
+        });
+      }
+
+      const autoChk = document.getElementById('autoSimulate');
+      const autoInt = document.getElementById('autoInterval');
+      if (autoChk) {
+        autoChk.addEventListener('change', () => restartAutoSimIfEnabled());
+      }
+      if (autoInt) {
+        autoInt.addEventListener('change', () => restartAutoSimIfEnabled());
+      }
 
       document.getElementById('randomizeBtn').addEventListener('click', () => randomizeOnce());
     }
